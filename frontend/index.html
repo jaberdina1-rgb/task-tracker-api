@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Board</title>
+    <style>
+        :root{
+            --bg-1: #f5f7fb;
+            --accent: #4f46e5;
+            --accent-600: #0b5cff;
+            --card-bg: #ffffff;
+            --muted: #6b7280;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --glass: rgba(255,255,255,0.6);
+            --shadow-1: 0 6px 18px rgba(15,23,42,0.08);
+            --shadow-2: 0 10px 30px rgba(15,23,42,0.06);
+        }
+
+        *{margin:0;padding:0;box-sizing:border-box}
+
+        body{
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+            background: linear-gradient(180deg,#eef2ff 0%, #f8fafc 100%);
+            min-height:100vh;padding:28px;color:#0f172a;-webkit-font-smoothing:antialiased
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header{
+            background: linear-gradient(90deg, rgba(255,255,255,0.9), rgba(255,255,255,0.85));
+            padding: 28px 40px;position:relative;border-radius:12px;box-shadow:var(--shadow-1);margin-bottom:28px;backdrop-filter:blur(6px)
+        }
+
+        h1{color:#0f172a;font-size:26px;margin-bottom:6px;font-weight:700}
+
+        header p{color:var(--muted);font-size:13px;margin-top:6px}
+
+        .status-message {
+            display: none;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            font-weight: 500;
+        }
+
+        .status-message.loading {
+            display: block;
+            background: #e3f2fd;
+            color: #1976d2;
+            border-left: 4px solid #1976d2;
+        }
+
+        .status-message.error {
+            display: block;
+            background: #ffebee;
+            color: #c62828;
+            border-left: 4px solid #c62828;
+        }
+
+        .board{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+
+        .column{background:linear-gradient(180deg,var(--card-bg),#fbfdff);border-radius:10px;padding:18px;box-shadow:var(--shadow-2);min-height:480px}
+
+        .column h2 {
+            color: #333;
+            font-size: 18px;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .column.todo h2 {
+            color: #ff9800;
+        }
+
+        .column.in-progress h2 {
+            color: #2196f3;
+        }
+
+        .column.done h2 {
+            color: #4caf50;
+        }
+
+        .tasks-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 20px;color:var(--muted);font-size:14px}
+
+        .empty-state svg {
+            width: 50px;
+            height: 50px;
+            margin-bottom: 10px;
+            opacity: 0.5;
+        }
+
+        .task-card{background:linear-gradient(180deg,#fff,#fbfdff);border-radius:10px;padding:14px;border-left:6px solid #e6e9ef;cursor:grab;transition:transform .18s ease,box-shadow .18s ease;box-shadow:0 6px 14px rgba(12,16,36,0.04)}
+
+        .task-card:hover{transform:translateY(-6px);box-shadow:0 18px 40px rgba(12,16,36,0.08)}
+
+        .task-card:active {
+            cursor: grabbing;
+        }
+
+        .task-card.dragging {
+            opacity: 0.6;
+            transform: rotate(2deg);
+        }
+
+        .column.drag-over {
+            outline: 2px dashed #2196f3;
+            outline-offset: 6px;
+            background: #f5f9ff;
+        }
+
+        .task-card.priority-high{border-left-color:#f87171}
+
+        .task-card.priority-high .priority-badge{background:#ef4444;color:#fff}
+
+        .task-card.priority-medium{border-left-color:#fb923c}
+
+        .task-card.priority-medium .priority-badge{background:#fb923c;color:#fff}
+
+        .task-card.priority-low{border-left-color:#34d399}
+
+        .task-card.priority-low .priority-badge{background:#10b981;color:#fff}
+
+        .task-header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+
+        .task-title{font-weight:700;color:#0f172a;font-size:14px;flex:1;word-break:break-word}
+
+        .priority-badge{display:inline-block;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+
+        .task-id{font-size:12px;color:var(--muted);margin-bottom:8px}
+
+        .task-description{font-size:13px;color:#475569;margin-bottom:10px;line-height:1.45}
+
+        .due-date-pill{display:inline-block;margin-bottom:10px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:#f1f5f9;color:var(--muted)}
+
+        .due-date-pill.overdue{background:rgba(220,38,38,0.1);color:var(--danger)}
+
+        .task-footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+
+        .task-status{display:inline-block;padding:6px 10px;background:#f1f5f9;border-radius:8px;font-size:12px}
+
+        @media (max-width: 1024px) {
+            .board {
+                grid-template-columns: 1fr;
+            }
+
+            .column {
+                min-height: 400px;
+            }
+        }
+
+        .loading-spinner{display:inline-block;width:12px;height:12px;border:2px solid #eef2ff;border-top:2px solid var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin-right:8px}
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .edit-btn{background:transparent;color:var(--accent-600);border:1px solid rgba(11,92,255,0.12);padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer}
+
+        .edit-btn:hover{background:rgba(11,92,255,0.06)}
+        .edit-btn:active{transform:translateY(1px)}
+        .delete-btn{background:transparent;color:var(--danger);border:1px solid rgba(220,38,38,0.2);padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;margin-left:6px}
+        .delete-btn:hover{background:rgba(220,38,38,0.08)}
+        .delete-btn:active{transform:translateY(1px)}
+        .footer-left{display:flex;align-items:center;gap:8px}
+        .comment-count-badge{background:#eef2ff;color:var(--accent-600);padding:4px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+        .new-task-btn{position:absolute;right:24px;top:24px;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,var(--accent-600),var(--accent));color:#fff;border:0;cursor:pointer;box-shadow:0 10px 30px rgba(79,70,229,0.12);font-weight:700}
+        .new-task-btn:active{transform:translateY(1px)}
+        .overdue-filter{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--muted);cursor:pointer;width:fit-content}
+        .overdue-filter input{cursor:pointer}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Task Board</h1>
+            <p>Drag tasks between columns to update their status.</p>
+            <label class="overdue-filter">
+                <input type="checkbox" id="overdueFilterToggle" />
+                Show overdue only
+            </label>
+            <button id="newTaskBtn" class="new-task-btn">New Task</button>
+        </header>
+
+        <div class="status-message loading" id="loadingMessage">
+            <span class="loading-spinner"></span> Loading tasks...
+        </div>
+        <div class="status-message error" id="errorMessage"></div>
+
+        <main>
+            <section id="board" class="board" aria-live="polite">
+                <!-- Columns will be rendered here -->
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // Configuration
+        // Use the current page origin so fetches are same-origin when the
+        // frontend is served by the API (avoids hostname mismatches like
+        // localhost vs 127.0.0.1 which trigger CORS errors).
+        const API_BASE = window.location.origin || "";
+        const STATUSES = ["ToDo", "InProgress", "Done"];
+        const STATUS_LABELS = {
+            ToDo: "To Do",
+            InProgress: "In Progress",
+            Done: "Done"
+        };
+        const PRIORITY_ORDER = { High: 0, Medium: 1, Low: 2 };
+        const PRIORITY_LABELS = {
+            High: "High",
+            Medium: "Medium",
+            Low: "Low"
+        };
+
+        // State
+        let tasks = [];
+        let boardState = "loading";
+        let draggedTaskId = null;
+        let showOverdueOnly = false;
+
+        // DOM Elements
+        const boardElement = document.getElementById("board");
+        const loadingMessage = document.getElementById("loadingMessage");
+        const errorMessage = document.getElementById("errorMessage");
+
+        // Initialize board
+        async function initBoard() {
+            await fetchTasks();
+            renderBoard();
+        }
+
+        // Fetch tasks from API
+        async function fetchTasks() {
+            try {
+                boardState = "loading";
+                showLoadingMessage();
+                hideErrorMessage();
+
+                const response = await fetch(`${API_BASE}/tasks`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                tasks = await response.json();
+                boardState = "success";
+                hideLoadingMessage();
+            } catch (error) {
+                console.error("Error fetching tasks:", error);
+                boardState = "error";
+                hideLoadingMessage();
+                showErrorMessage(`Failed to load tasks: ${error.message}`);
+                tasks = [];
+            }
+        }
+
+        // Render the entire board
+        function renderBoard() {
+            boardElement.innerHTML = "";
+
+            STATUSES.forEach((status) => {
+                const column = createColumn(status);
+                boardElement.appendChild(column);
+            });
+        }
+
+        // Create a column element
+        function createColumn(status) {
+            const column = document.createElement("div");
+            column.className = `column ${status.toLowerCase().replace(/progress/, "progress")}`;
+            column.dataset.status = status;
+
+            const title = document.createElement("h2");
+            title.textContent = STATUS_LABELS[status];
+            column.appendChild(title);
+
+            // Filter and sort tasks by status, then by priority, then by ID
+            const columnTasks = tasks
+                .filter((task) => task.status === status)
+                .filter((task) => !showOverdueOnly || task.is_overdue)
+                .sort((a, b) => {
+                    const priorityA = PRIORITY_ORDER[a.priority] || 999;
+                    const priorityB = PRIORITY_ORDER[b.priority] || 999;
+                    if (priorityA !== priorityB) {
+                        return priorityA - priorityB;
+                    }
+                    // If priority is the same, sort by ID ascending
+                    return a.id.localeCompare(b.id);
+                });
+
+            const tasksList = document.createElement("div");
+            tasksList.className = "tasks-list";
+
+            if (columnTasks.length === 0) {
+                const emptyState = document.createElement("div");
+                emptyState.className = "empty-state";
+                emptyState.innerHTML = `
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M9 12h6m-6 4h6M9 8h6M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                    <p>Drop tasks here</p>
+                `;
+                tasksList.appendChild(emptyState);
+            } else {
+                columnTasks.forEach((task) => {
+                    const card = createTaskCard(task);
+                    tasksList.appendChild(card);
+                });
+            }
+
+            column.appendChild(tasksList);
+            return column;
+        }
+
+        // Drag-and-drop listeners are bound once on boardElement (event delegation)
+        // instead of per-card/per-list, so they keep working after renderBoard()
+        // wipes and rebuilds the DOM on every fetch/update.
+        boardElement.addEventListener("dragover", (event) => {
+            const column = event.target.closest(".column");
+            if (!column) {
+                return;
+            }
+            event.preventDefault();
+            column.classList.add("drag-over");
+        });
+
+        boardElement.addEventListener("dragleave", (event) => {
+            const column = event.target.closest(".column");
+            if (!column || column.contains(event.relatedTarget)) {
+                return;
+            }
+            column.classList.remove("drag-over");
+        });
+
+        boardElement.addEventListener("drop", async (event) => {
+            const column = event.target.closest(".column");
+            if (!column) {
+                return;
+            }
+            event.preventDefault();
+            column.classList.remove("drag-over");
+
+            const targetStatus = column.dataset.status;
+            const taskId = event.dataTransfer.getData("text/plain") || draggedTaskId;
+            const task = tasks.find((item) => item.id === taskId);
+
+            if (!task || task.status === targetStatus) {
+                return;
+            }
+
+            const previousStatus = task.status;
+            hideErrorMessage();
+            task.status = targetStatus;
+            renderBoard();
+
+            try {
+                const response = await fetch(`${API_BASE}/tasks/${taskId}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ status: targetStatus })
+                });
+
+                if (!response.ok) {
+                    const errorMessageText = await getErrorMessage(response);
+                    task.status = previousStatus;
+                    renderBoard();
+                    showErrorMessage(`Server rejected the move: ${errorMessageText}`);
+                    return;
+                }
+            } catch (error) {
+                task.status = previousStatus;
+                renderBoard();
+                showErrorMessage("Unable to update task status. Please check your connection and try again.");
+            }
+        });
+
+        async function getErrorMessage(response) {
+            try {
+                const payload = await response.json();
+                return payload.detail || `HTTP ${response.status}`;
+            } catch (error) {
+                return `HTTP ${response.status}`;
+            }
+        }
+
+        // Create a task card element
+        function createTaskCard(task) {
+            const card = document.createElement("div");
+            const priorityClass = `priority-${task.priority.toLowerCase()}`;
+            card.className = `task-card ${priorityClass}`;
+            card.dataset.taskId = task.id;
+            card.dataset.status = task.status;
+            card.draggable = true;
+
+            const dueDateHtml = task.due_date
+                ? `<span class="due-date-pill${task.is_overdue ? " overdue" : ""}">${task.is_overdue ? "Overdue: " : "Due "}${escapeHtml(task.due_date)}</span>`
+                : "";
+
+            const commentCount = task.comments ? task.comments.length : 0;
+            const commentCountHtml = commentCount > 0
+                ? `<span class="comment-count-badge">${commentCount} comment${commentCount === 1 ? "" : "s"}</span>`
+                : "";
+
+            card.innerHTML = `
+                <div class="task-header">
+                    <div class="task-title">${escapeHtml(task.title)}</div>
+                    <span class="priority-badge">${PRIORITY_LABELS[task.priority]}</span>
+                </div>
+                <div class="task-id">ID: ${escapeHtml(task.id)}</div>
+                ${task.description ? `<div class="task-description">${escapeHtml(task.description)}</div>` : ""}
+                ${dueDateHtml}
+                <div class="task-footer">
+                    <div class="footer-left">
+                        <span class="task-status">${task.status}</span>
+                        ${commentCountHtml}
+                    </div>
+                    <div>
+                        <button class="edit-btn" data-task-id="${escapeHtml(task.id)}">Edit</button>
+                        <button class="delete-btn" data-task-id="${escapeHtml(task.id)}">Delete</button>
+                    </div>
+                </div>
+            `;
+
+            return card;
+        }
+
+        boardElement.addEventListener("dragstart", (event) => {
+            const card = event.target.closest(".task-card");
+            if (!card) {
+                return;
+            }
+
+            const taskId = card.dataset.taskId;
+            if (!taskId) {
+                return;
+            }
+
+            draggedTaskId = taskId;
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", taskId);
+            card.classList.add("dragging");
+        });
+
+        boardElement.addEventListener("dragend", (event) => {
+            const card = event.target.closest(".task-card");
+            if (card) {
+                card.classList.remove("dragging");
+            }
+            document.querySelectorAll(".column.drag-over").forEach((column) => {
+                column.classList.remove("drag-over");
+            });
+            draggedTaskId = null;
+        });
+
+        // UI Helper functions
+        function showLoadingMessage() {
+            loadingMessage.style.display = "block";
+        }
+
+        function hideLoadingMessage() {
+            loadingMessage.style.display = "none";
+        }
+
+        function showErrorMessage(message) {
+            errorMessage.textContent = message;
+            errorMessage.style.display = "block";
+        }
+
+        function hideErrorMessage() {
+            errorMessage.style.display = "none";
+        }
+
+        // Utility function to escape HTML
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        document.getElementById("overdueFilterToggle").addEventListener("change", (event) => {
+            showOverdueOnly = event.target.checked;
+            renderBoard();
+        });
+
+        // Initialize on page load
+        document.addEventListener("DOMContentLoaded", initBoard);
+
+        // Optional: Refresh board every 30 seconds
+        setInterval(fetchTasks, 30000);
+        
+                // ---------- Edit Modal UI & Handlers ----------
+                // Create modal markup and append to document
+                const modalHtml = `
+                <div id="editOverlay" class="modal-overlay" style="display:none;">
+                    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+                        <header class="modal-header">
+                            <h3 id="modalTitle">Edit Task</h3>
+                            <button type="button" id="modalCloseBtn" aria-label="Close">×</button>
+                        </header>
+                        <form id="editForm" class="modal-form">
+                            <div class="field">
+                                <label>Title</label>
+                                <input type="text" name="title" id="editTitle" required maxlength="200" />
+                            </div>
+                            <div class="field">
+                                <label>Description</label>
+                                <textarea name="description" id="editDescription"></textarea>
+                            </div>
+                            <div class="field">
+                                <label>Priority</label>
+                                <select name="priority" id="editPriority">
+                                    <option value="High">High</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="Low">Low</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Assignee</label>
+                                <input type="text" name="assignee" id="editAssignee" placeholder="(leave empty for unassigned)" />
+                            </div>
+                            <div class="field">
+                                <label>Due date</label>
+                                <input type="date" name="due_date" id="editDueDate" />
+                            </div>
+                            <div class="field comments-field">
+                                <label>Comments</label>
+                                <div id="commentsList" class="comments-list"></div>
+                                <div class="add-comment-row">
+                                    <input type="text" id="newCommentText" placeholder="Add a comment..." maxlength="2000" />
+                                    <button type="button" id="addCommentBtn">Add</button>
+                                </div>
+                                <div class="comment-error" id="commentError" style="display:none;color:#c62828;margin-top:6px;font-size:12px;"></div>
+                            </div>
+                            <div class="modal-error" id="modalError" style="display:none;color:#c62828;margin:8px 0;font-size:13px;"></div>
+                            <footer class="modal-footer">
+                                <button type="button" id="cancelBtn">Cancel</button>
+                                <button type="submit" id="saveBtn">Save</button>
+                            </footer>
+                        </form>
+                    </div>
+                </div>
+                `;
+
+                document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+                // Minimal modal styles (kept local and small to avoid global breaks)
+                const style = document.createElement('style');
+                style.textContent = `
+                    .modal-overlay{position:fixed;inset:0;background:linear-gradient(rgba(2,6,23,0.45),rgba(2,6,23,0.3));display:flex;align-items:center;justify-content:center;z-index:60;backdrop-filter:blur(4px)}
+                    .modal{background:linear-gradient(180deg,#fff,#fbfdff);border-radius:14px;max-width:580px;width:96%;padding:20px;box-shadow:0 20px 50px rgba(12,16,36,0.12);max-height:84vh;overflow:auto}
+                    .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+                    .modal-header h3{margin:0;font-size:20px}
+                    .modal-header button{background:transparent;border:0;font-size:22px;cursor:pointer;color:var(--muted)}
+                    .modal-form .field{margin:10px 0}
+                    .modal-form label{display:block;font-size:13px;color:#334155;margin-bottom:8px}
+                    .modal-form input,.modal-form textarea,.modal-form select{width:100%;padding:10px;border:1px solid #e6e9ef;border-radius:8px;font-size:14px;background:transparent}
+                    .modal-form textarea{min-height:90px}
+                    .modal-form input:focus,.modal-form textarea:focus,.modal-form select:focus{outline:none;box-shadow:0 6px 20px rgba(79,70,229,0.12);border-color:var(--accent-600)}
+                    .modal-footer{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;padding-bottom:6px}
+                    .modal-footer button{padding:10px 14px;border-radius:10px;border:1px solid rgba(15,23,42,0.06);background:#fff;cursor:pointer;font-weight:700}
+                    #saveBtn{background:linear-gradient(90deg,var(--accent-600),var(--accent));color:#fff;border-color:transparent}
+                    .comments-list{max-height:160px;overflow-y:auto;border:1px solid #e6e9ef;border-radius:8px;padding:4px 8px}
+                    .comment-item{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 4px;border-bottom:1px solid #f1f5f9}
+                    .comment-item:last-child{border-bottom:none}
+                    .comment-text{font-size:13px;color:#0f172a;word-break:break-word}
+                    .comment-meta{font-size:11px;color:var(--muted);margin-top:3px}
+                    .comment-delete-btn{background:transparent;border:0;color:var(--danger);cursor:pointer;font-size:16px;line-height:1;padding:2px 4px;flex-shrink:0}
+                    .comment-delete-btn:hover{background:rgba(220,38,38,0.08);border-radius:6px}
+                    .empty-comments{color:var(--muted);font-size:13px;padding:8px 4px}
+                    .add-comment-row{display:flex;gap:8px;margin-top:8px}
+                    .add-comment-row input{flex:1}
+                    .add-comment-row button{padding:8px 14px;border-radius:8px;border:1px solid transparent;background:var(--accent-600);color:#fff;cursor:pointer;font-weight:700;font-size:13px}
+                `;
+                document.head.appendChild(style);
+
+                const editOverlay = document.getElementById('editOverlay');
+                const editForm = document.getElementById('editForm');
+                const modalCloseBtn = document.getElementById('modalCloseBtn');
+                const cancelBtn = document.getElementById('cancelBtn');
+                const modalError = document.getElementById('modalError');
+                const commentError = document.getElementById('commentError');
+                let currentEditingId = null;
+
+                // Render the comments list inside the edit modal
+                function renderComments(task) {
+                        const list = document.getElementById('commentsList');
+                        const comments = (task && task.comments) || [];
+                        if (comments.length === 0) {
+                                list.innerHTML = '<div class="empty-comments">No comments yet.</div>';
+                                return;
+                        }
+                        list.innerHTML = comments.map((c) => {
+                                let timeLabel = c.created_at;
+                                try { timeLabel = new Date(c.created_at).toLocaleString(); } catch (e) {}
+                                return `
+                                        <div class="comment-item">
+                                                <div>
+                                                        <div class="comment-text">${escapeHtml(c.text)}</div>
+                                                        <div class="comment-meta">${escapeHtml(timeLabel)}</div>
+                                                </div>
+                                                <button type="button" class="comment-delete-btn" data-comment-id="${escapeHtml(c.id)}" aria-label="Delete comment">×</button>
+                                        </div>
+                                `;
+                        }).join('');
+                }
+
+                // Open modal for given task id
+                function openEditModal(taskId) {
+                        const task = tasks.find(t => t.id === taskId);
+                        if (!task) return;
+                        currentEditingId = taskId;
+                        document.getElementById('editTitle').value = task.title || '';
+                        document.getElementById('editDescription').value = task.description || '';
+                        document.getElementById('editPriority').value = task.priority || 'Medium';
+                        document.getElementById('editAssignee').value = task.assignee || '';
+                        document.getElementById('editDueDate').value = task.due_date || '';
+                        modalError.style.display = 'none';
+                        modalError.textContent = '';
+                        document.getElementById('newCommentText').value = '';
+                        commentError.style.display = 'none';
+                        commentError.textContent = '';
+                        renderComments(task);
+                        editOverlay.style.display = 'flex';
+                        // Focus title for accessibility
+                        document.getElementById('editTitle').focus();
+                }
+
+                function closeEditModal() {
+                        currentEditingId = null;
+                        editForm.reset();
+                        modalError.style.display = 'none';
+                        modalError.textContent = '';
+                        commentError.style.display = 'none';
+                        commentError.textContent = '';
+                        editOverlay.style.display = 'none';
+                }
+
+                // Delegate edit button clicks
+                boardElement.addEventListener('click', (ev) => {
+                        const btn = ev.target.closest('.edit-btn');
+                        if (!btn) return;
+                        const id = btn.dataset.taskId;
+                        if (!id) return;
+                        openEditModal(id);
+                });
+
+                // Delegate delete button clicks
+                boardElement.addEventListener('click', async (ev) => {
+                        const btn = ev.target.closest('.delete-btn');
+                        if (!btn) return;
+                        const id = btn.dataset.taskId;
+                        if (!id) return;
+
+                        const task = tasks.find(t => t.id === id);
+                        const taskLabel = task ? task.title : id;
+                        if (!confirm(`Delete task "${taskLabel}"? This cannot be undone.`)) {
+                                return;
+                        }
+
+                        try {
+                                const resp = await fetch(`${API_BASE}/tasks/${id}`, { method: 'DELETE' });
+                                if (resp.ok || resp.status === 204) {
+                                        hideErrorMessage();
+                                        await fetchTasks();
+                                        renderBoard();
+                                        return;
+                                }
+                                const serverMsg = await getErrorMessage(resp);
+                                showErrorMessage(`Failed to delete task: ${serverMsg}`);
+                        } catch (error) {
+                                showErrorMessage('Unable to contact server to delete task.');
+                        }
+                });
+
+                // Close handlers: close button, cancel button, overlay click, Escape key
+                modalCloseBtn.addEventListener('click', closeEditModal);
+                cancelBtn.addEventListener('click', closeEditModal);
+                editOverlay.addEventListener('click', (ev) => {
+                        if (ev.target === editOverlay) closeEditModal();
+                });
+                document.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Escape' && editOverlay.style.display === 'flex') {
+                                closeEditModal();
+                        }
+                });
+
+                // Form submit: PATCH to /tasks/{id}
+                editForm.addEventListener('submit', async (ev) => {
+                        ev.preventDefault();
+                        if (!currentEditingId) return;
+                        const title = document.getElementById('editTitle').value;
+                        const description = document.getElementById('editDescription').value;
+                        const priority = document.getElementById('editPriority').value;
+                        const assigneeRaw = document.getElementById('editAssignee').value;
+                        // Send empty assignee as null
+                        const assignee = assigneeRaw.trim() === '' ? null : assigneeRaw.trim();
+                        const dueDateRaw = document.getElementById('editDueDate').value;
+                        const due_date = dueDateRaw === '' ? null : dueDateRaw;
+
+                        const payload = { title, description, priority, assignee, due_date };
+
+                        try {
+                                const resp = await fetch(`${API_BASE}/tasks/${currentEditingId}`, {
+                                        method: 'PATCH',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(payload)
+                                });
+
+                                if (resp.ok) {
+                                        // Success: close modal, clear errors, refresh tasks
+                                        closeEditModal();
+                                        hideErrorMessage();
+                                        await fetchTasks();
+                                        renderBoard();
+                                        return;
+                                }
+
+                                if (resp.status === 422) {
+                                        // Validation error: keep modal open and show server message
+                                        let errText = `Validation error (HTTP ${resp.status})`;
+                                        try {
+                                                const body = await resp.json();
+                                                // FastAPI returns detail array; display first item message when possible
+                                                if (body.detail) {
+                                                        if (Array.isArray(body.detail) && body.detail.length > 0) {
+                                                                const first = body.detail[0];
+                                                                errText = first.msg || JSON.stringify(first);
+                                                        } else if (typeof body.detail === 'string') {
+                                                                errText = body.detail;
+                                                        }
+                                                } else if (body.message) {
+                                                        errText = body.message;
+                                                }
+                                        } catch (e) {
+                                                // ignore parse errors
+                                        }
+                                        modalError.textContent = errText;
+                                        modalError.style.display = 'block';
+                                        return;
+                                }
+
+                                // Other errors: show top-level error message and close modal
+                                const serverMsg = await getErrorMessage(resp);
+                                showErrorMessage(`Failed to update task: ${serverMsg}`);
+                                closeEditModal();
+                        } catch (error) {
+                                showErrorMessage('Unable to contact server to update task.');
+                                closeEditModal();
+                        }
+                });
+
+                // Add comment: POST to /tasks/{id}/comments
+                async function submitNewComment() {
+                        if (!currentEditingId) return;
+                        const input = document.getElementById('newCommentText');
+                        const text = input.value.trim();
+                        commentError.style.display = 'none';
+                        commentError.textContent = '';
+
+                        if (!text) {
+                                commentError.textContent = 'Comment text is required and cannot be blank';
+                                commentError.style.display = 'block';
+                                return;
+                        }
+
+                        try {
+                                const resp = await fetch(`${API_BASE}/tasks/${currentEditingId}/comments`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ text })
+                                });
+
+                                if (resp.ok) {
+                                        input.value = '';
+                                        await fetchTasks();
+                                        renderComments(tasks.find(t => t.id === currentEditingId));
+                                        renderBoard();
+                                        return;
+                                }
+
+                                commentError.textContent = await getErrorMessage(resp);
+                                commentError.style.display = 'block';
+                        } catch (error) {
+                                commentError.textContent = 'Unable to contact server to add comment.';
+                                commentError.style.display = 'block';
+                        }
+                }
+
+                document.getElementById('addCommentBtn').addEventListener('click', submitNewComment);
+                document.getElementById('newCommentText').addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Enter') {
+                                ev.preventDefault();
+                                submitNewComment();
+                        }
+                });
+
+                // Delegate delete-comment clicks within the comments list
+                document.getElementById('commentsList').addEventListener('click', async (ev) => {
+                        const btn = ev.target.closest('.comment-delete-btn');
+                        if (!btn || !currentEditingId) return;
+                        const commentId = btn.dataset.commentId;
+                        if (!commentId || !confirm('Delete this comment?')) return;
+
+                        try {
+                                const resp = await fetch(`${API_BASE}/tasks/${currentEditingId}/comments/${commentId}`, {
+                                        method: 'DELETE'
+                                });
+
+                                if (resp.ok || resp.status === 204) {
+                                        commentError.style.display = 'none';
+                                        commentError.textContent = '';
+                                        await fetchTasks();
+                                        renderComments(tasks.find(t => t.id === currentEditingId));
+                                        renderBoard();
+                                        return;
+                                }
+
+                                commentError.textContent = await getErrorMessage(resp);
+                                commentError.style.display = 'block';
+                        } catch (error) {
+                                commentError.textContent = 'Unable to contact server to delete comment.';
+                                commentError.style.display = 'block';
+                        }
+                });
+
+                                // ---------- New Task Modal UI & Handlers ----------
+                                const newModalHtml = `
+                                <div id="newTaskOverlay" class="modal-overlay" style="display:none;">
+                                    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="newModalTitle">
+                                        <header class="modal-header">
+                                            <h3 id="newModalTitle">New Task</h3>
+                                            <button type="button" id="newModalCloseBtn" aria-label="Close">×</button>
+                                        </header>
+                                        <form id="newTaskForm" class="modal-form">
+                                            <div class="field">
+                                                <label>Title</label>
+                                                <input type="text" name="title" id="newTitle" required maxlength="200" />
+                                            </div>
+                                            <div class="field">
+                                                <label>Description</label>
+                                                <textarea name="description" id="newDescription"></textarea>
+                                            </div>
+                                            <div class="field">
+                                                <label>Status</label>
+                                                <select name="status" id="newStatus">
+                                                    <option value="ToDo">To Do</option>
+                                                    <option value="InProgress">In Progress</option>
+                                                    <option value="Done">Done</option>
+                                                </select>
+                                            </div>
+                                            <div class="field">
+                                                <label>Priority</label>
+                                                <select name="priority" id="newPriority">
+                                                    <option value="High">High</option>
+                                                    <option value="Medium" selected>Medium</option>
+                                                    <option value="Low">Low</option>
+                                                </select>
+                                            </div>
+                                            <div class="field">
+                                                <label>Assignee</label>
+                                                <input type="text" name="assignee" id="newAssignee" placeholder="(leave empty for unassigned)" />
+                                            </div>
+                                            <div class="field">
+                                                <label>Due date</label>
+                                                <input type="date" name="due_date" id="newDueDate" />
+                                            </div>
+                                            <div class="modal-error" id="newModalError" style="display:none;color:#c62828;margin:8px 0;font-size:13px;"></div>
+                                            <footer class="modal-footer">
+                                                <button type="button" id="newCancelBtn">Cancel</button>
+                                                <button type="submit" id="newSaveBtn">Save task</button>
+                                            </footer>
+                                        </form>
+                                    </div>
+                                </div>
+                                `;
+                                document.body.insertAdjacentHTML('beforeend', newModalHtml);
+
+                                const newOverlay = document.getElementById('newTaskOverlay');
+                                const newForm = document.getElementById('newTaskForm');
+                                const newModalCloseBtn = document.getElementById('newModalCloseBtn');
+                                const newCancelBtn = document.getElementById('newCancelBtn');
+                                const newModalError = document.getElementById('newModalError');
+
+                                function openNewModal() {
+                                        newForm.reset();
+                                        newModalError.style.display = 'none';
+                                        newModalError.textContent = '';
+                                        newOverlay.style.display = 'flex';
+                                        document.getElementById('newTitle').focus();
+                                }
+
+                                function closeNewModal() {
+                                        newForm.reset();
+                                        newModalError.style.display = 'none';
+                                        newModalError.textContent = '';
+                                        newOverlay.style.display = 'none';
+                                }
+
+                                document.getElementById('newTaskBtn').addEventListener('click', openNewModal);
+                                newModalCloseBtn.addEventListener('click', closeNewModal);
+                                newCancelBtn.addEventListener('click', closeNewModal);
+                                newOverlay.addEventListener('click', (ev) => { if (ev.target === newOverlay) closeNewModal(); });
+                                document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && newOverlay.style.display === 'flex') closeNewModal(); });
+
+                                newForm.addEventListener('submit', async (ev) => {
+                                        ev.preventDefault();
+                                        const title = document.getElementById('newTitle').value;
+                                        const description = document.getElementById('newDescription').value;
+                                        const status = document.getElementById('newStatus').value;
+                                        const priority = document.getElementById('newPriority').value;
+                                        const assigneeRaw = document.getElementById('newAssignee').value;
+                                        const assignee = assigneeRaw.trim() === '' ? null : assigneeRaw.trim();
+                                        const dueDateRaw = document.getElementById('newDueDate').value;
+                                        const due_date = dueDateRaw === '' ? null : dueDateRaw;
+
+                                        const payload = { title, description, status, priority, assignee, due_date };
+                                        try {
+                                                const resp = await fetch(`${API_BASE}/tasks`, {
+                                                        method: 'POST',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify(payload)
+                                                });
+                                                if (resp.ok) {
+                                                        closeNewModal();
+                                                        hideErrorMessage();
+                                                        await fetchTasks();
+                                                        renderBoard();
+                                                        return;
+                                                }
+                                                if (resp.status === 422) {
+                                                        let errText = `Validation error (HTTP ${resp.status})`;
+                                                        try {
+                                                                const body = await resp.json();
+                                                                if (body.detail) {
+                                                                        if (Array.isArray(body.detail) && body.detail.length > 0) {
+                                                                                const first = body.detail[0];
+                                                                                errText = first.msg || JSON.stringify(first);
+                                                                        } else if (typeof body.detail === 'string') {
+                                                                                errText = body.detail;
+                                                                        }
+                                                                } else if (body.message) {
+                                                                        errText = body.message;
+                                                                }
+                                                        } catch (e) {}
+                                                        newModalError.textContent = errText;
+                                                        newModalError.style.display = 'block';
+                                                        return;
+                                                }
+                                                const serverMsg = await getErrorMessage(resp);
+                                                showErrorMessage(`Failed to create task: ${serverMsg}`);
+                                                closeNewModal();
+                                        } catch (error) {
+                                                showErrorMessage('Unable to contact server to create task.');
+                                                closeNewModal();
+                                        }
+                                });
+    </script>
+</body>
+</html>
